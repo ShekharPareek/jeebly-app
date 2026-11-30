@@ -588,7 +588,6 @@ import { readFileSync } from "fs";
 import fetch from 'node-fetch';
 import dotenv from 'dotenv';
 // top par imports ke saath
-import { refreshSessionMiddleware } from "./tokenManager.js";
 dotenv.config();
 
 const PORT = parseInt(
@@ -1042,7 +1041,6 @@ app.post(
 
 // hear the code...//
 app.use("/api/*", shopify.validateAuthenticatedSession());
-app.use("/api/*", refreshSessionMiddleware);
 
 
 app.get("/api/shop/all", async (_req, res) => {
