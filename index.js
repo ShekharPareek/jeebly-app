@@ -587,8 +587,10 @@ import { readFileSync } from "fs";
 import fetch from 'node-fetch';
 import dotenv from 'dotenv';
 import { getFreshOfflineSession, refreshSessionMiddleware } from "./token-manager.js";
-// top par imports ke saath
 dotenv.config();
+
+// NOTE: this file is for the TEST app (it calls demo.jeebly.com).
+// The production app calls a different Jeebly host, so do not copy this whole file to production.
 
 const PORT = parseInt(
     process.env.BACKEND_PORT || process.env.PORT || "3001",
@@ -612,6 +614,15 @@ app.use(express.json({
 
 let shopId = '';
 
+// Never print the access token in logs
+function redactSession(session) {
+    if (!session) return session;
+    return {
+        ...session,
+        accessToken: session.accessToken ? '[REDACTED]' : undefined,
+        refreshToken: session.refreshToken ? '[REDACTED]' : undefined,
+    };
+}
 
 
 // Function to verify the Shopify webhook HMAC
@@ -649,21 +660,17 @@ app.post('/api/webhooks/ordercreate', async (req, res) => {
 
 
         // Load offline session for tracking updates
+        // (refreshes the token if it is an expiring token that is about to expire)
         let session = undefined;
         if (shop) {
-            const sessionId = shopify.api.session.getOfflineId(shop);
             session = await getFreshOfflineSession(shopify, shop);
         } else {
             console.warn("No shop header found in webhook. Tracking updates may fail.");
         }
 
-        // res.status(200).json({ success: true, message: 'Webhook received' });
         const orderId = payload?.id;
-        // console.log("webhook request data",req.query.shopid).
 
         const orderStatusUrl = payload.order_status_url;
-
-
 
         // Use a regular expression to extract the shop ID from the URL
         const shopIdMatch = orderStatusUrl.match(/\/(\d+)\/orders/);
@@ -671,50 +678,31 @@ app.post('/api/webhooks/ordercreate', async (req, res) => {
         console.log(`Webhook received for order ID: ${orderId}, Timestamp: ${new Date().toISOString()}`);
         console.log("Extracted Shop ID:", extractedShopId);
         console.log("Webhook received:", payload);
-        console.log("session for Tracking:", session);
+        console.log("session for Tracking:", redactSession(session));
 
         console.log("Webhook payload:", payload);
 
-
-
-
-        // new code added 07/05/2025
-
-        // if (!orderId || !extractedShopId) {
-        //   throw new Error("Missing order ID or shop ID.");
-        // }
-
-        // new code added 07/05/2025
-
         // Process webhook data
         // OPTIMIZATION: Pass session to allow tracking updates
-        await processWebhookData(payload, extractedShopId, session,shippingTitle);
+        await processWebhookData(payload, extractedShopId, session, shippingTitle);
 
         res.status(200).json({ success: true, message: 'Webhook received' });
 
     } catch (error) {
         console.error('Error processing webhook:', error);
-
+        // Always answer Shopify, otherwise it retries the same order again and again
+        return res.status(200).json({ success: false, message: 'Error handled' });
     }
 });
 
 
+async function processWebhookData(payload, extractedShopId, session, shippingTitle) {
+    // Orders without a shipping address (POS / draft / digital orders) cannot be shipped
+    if (!payload?.shipping_address) {
+        console.log(`Skipping order ${payload?.id}: no shipping address`);
+        return;
+    }
 
-// if (!session) {
-//   console.error('No session found for shop:', shop);
-//   return;
-// }
-
-// const order = new shopify.api.rest.Order({ session })s;
-// order.id = payload.id;
-// order.tags = (payload.tags || '') + ',created_by_webhook';
-
-// await order.save({
-//   update: true
-// });
-
-
-async function processWebhookData(payload, extractedShopId, session,shippingTitle) {
     console.log("Processing webhook data:", JSON.stringify(payload, null, 2));
 
 
@@ -776,8 +764,7 @@ async function processWebhookData(payload, extractedShopId, session,shippingTitl
     const clientKey = extractedShopId;
     const OrderId = payload.id;
     const Ship_type = shippingTitle;
-    const country = payload?.shipping_address.country;
-
+    const country = payload?.shipping_address?.country;
     console.log("Extracted Data for Shipment:", {
         description,
         weight,
@@ -888,7 +875,7 @@ async function processWebhookData(payload, extractedShopId, session,shippingTitl
             destination_address_building_name: "",
             destination_address_area: selectedArea || "",
             destination_address_landmark: "",
-            destination_address_country:country || "",
+            destination_address_country: country || "",
             destination_address_city: selectedCity || "",
             destination_address_type: "Normal",
             pickup_date: pickupDate || "2024-09-12",
@@ -928,15 +915,18 @@ async function processWebhookData(payload, extractedShopId, session,shippingTitl
 
                 // === Call backend tracking update ===
                 // OPTIMIZATION: Updated to use shared logic directly instead of duplicate fetch
-                // const result = await updateTrackingDirect(OrderId, trackingNumber);
-
                 const result = await updateOrderTracking(session, OrderId, trackingNumber);
 
                 console.log("Tracking update result:", result);
-                // updateTrackingDirect(OrderId, trackingNumber); // Removed redundant call
             }
 
             else {
+                // "Webhook Off" means the webhook is turned off in this client's Jeebly account.
+                // That is not an app error, so it is skipped quietly.
+                if (/webhook off/i.test(String(responseBody?.message || ''))) {
+                    console.log(`Jeebly webhook is OFF for client ${clientKey}. Shipment skipped.`);
+                    return;
+                }
                 console.error("Failed to create shipment:", responseBody);
             }
         } catch (error) {
@@ -1071,7 +1061,7 @@ app.post("/api/update-tracking", async (req, res) => {
       return res.json({ success: false, error: "Missing orderId or trackingNumber" });
     }
 
-    
+
     const numericOrderId = Number(orderId);
     // --------------------------------------------------------------------
     // STEP 1: Get fulfillment orders (IMPORTANT: new API!)
