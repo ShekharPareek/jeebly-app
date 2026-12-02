@@ -577,7 +577,6 @@
 
 
 
-
 import crypto from 'crypto';
 import express from "express";
 import serveStatic from "serve-static";
@@ -587,6 +586,7 @@ import { join } from "path";
 import { readFileSync } from "fs";
 import fetch from 'node-fetch';
 import dotenv from 'dotenv';
+import { getFreshOfflineSession, refreshSessionMiddleware } from "./token-manager.js";
 // top par imports ke saath
 dotenv.config();
 
@@ -652,7 +652,7 @@ app.post('/api/webhooks/ordercreate', async (req, res) => {
         let session = undefined;
         if (shop) {
             const sessionId = shopify.api.session.getOfflineId(shop);
-            session = await shopify.config.sessionStorage.loadSession(sessionId);
+            session = await getFreshOfflineSession(shopify, shop);
         } else {
             console.warn("No shop header found in webhook. Tracking updates may fail.");
         }
@@ -1041,7 +1041,7 @@ app.post(
 
 // hear the code...//
 app.use("/api/*", shopify.validateAuthenticatedSession());
-
+app.use("/api/*", refreshSessionMiddleware);
 
 app.get("/api/shop/all", async (_req, res) => {
     try {
