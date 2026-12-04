@@ -12,7 +12,7 @@ import { MongoDBSessionStorage } from "@shopify/shopify-app-session-storage-mong
 
 // const MONGO_URI = "mongodb+srv://shekharpareek:nRJxxajEi8zuZhBL@cluster0.yo9hd.mongodb.net/myDatabase?retryWrites=true&w=majority";
 // const MONGO_URI = 'mongodb+srv://vishalmaheshwar:Newday@123@jeebly-app.z0e08.mongodb.net/?retryWrites=true&w=majority&appName=Jeebly-app'
-const MONGO_URI = "mongodb+srv://shekharpareek30_db_user:Lifehack@3457@cluster0.b5ffmhs.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0"
+const MONGO_URI = "mongodb+srv://shekharpareek30_db_user:Lifehack@3457@cluster0.b5ffmhs.mongodb.net/?retryWrites=true&w=majority&appName=jeebly-test"
 const DB_NAME = "jeebly-test";
 dotenv.config();  // Load environment variables.....
 
