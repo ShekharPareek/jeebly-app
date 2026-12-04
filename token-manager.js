@@ -22,12 +22,26 @@ const REFRESH_BEFORE_MS = 5 * 60 * 1000; // refresh when less than 5 minutes are
 const LOCK_MS = 30 * 1000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// ---------------------------------------------------------------------------
+// Mongo settings
+//
+// Option A (recommended): leave both constants empty and set MONGODB_URL and MONGODB_DB_NAME in
+//          Vercel (Settings > Environment Variables). The password then never goes to GitHub.
+// Option B: paste the SAME values that shopify.js uses. When these are filled in they are used
+//          first and the environment variables are ignored.
+//
+// WARNING for option B: everything written in this file is pushed to GitHub. If the repository
+// is public (or has forks), anyone can read the database password from it.
+// ---------------------------------------------------------------------------
+const MONGO_URI = 'mongodb+srv://vishalmaheshwar:Newday@123@jeebly-app.z0e08.mongodb.net/?retryWrites=true&w=majority&appName=Jeebly-app';   // yahan connection string, single quotes ke andar
+const DB_NAME = 'jeebly-app';     // yahan DB ka naam, jaise 'jeebly-app'
+
 let clientPromise;
 
 // The first name that has a value is used. Put the names you really use in Vercel at the front.
 // (It must be the SAME variable that shopify.js reads for MongoDBSessionStorage.)
-const MONGO_URI = 'mongodb+srv://vishalmaheshwar:Newday@123@jeebly-app.z0e08.mongodb.net/?retryWrites=true&w=majority&appName=Jeebly-app';   // yahan connection string, single quotes ke andar
-const DB_NAME = 'jeebly-app';     // yahan DB ka naam, jaise 'jeebly-app'
+const URL_ENV_NAMES = ['MONGODB_URL', 'MONGODB_URI', 'MONGO_URL', 'MONGO_URI', 'DATABASE_URL', 'DB_URL', 'DB_URI'];
+const DB_ENV_NAMES = ['MONGODB_DB_NAME', 'MONGODB_DB', 'MONGO_DB_NAME', 'DB_NAME', 'DATABASE_NAME'];
 
 function readEnv(names) {
     for (const name of names) {
@@ -36,10 +50,54 @@ function readEnv(names) {
     return undefined;
 }
 
+// Makes the Mongo URL safe to use. It handles:
+//  - quotes, spaces or a trailing ";" around the value
+//  - JavaScript text like:  const MONGO_URI = "mongodb+srv://..."  (the URL is picked out of it)
+//  - an "@" (or other special character) inside the password
+//  - normal multi-host URLs (new URL() cannot parse those, so it is not used)
+// It never prints the value.
+export function cleanMongoUrl(raw) {
+    const text = String(raw).trim();
+    const found = text.match(/mongodb(?:\+srv)?:\/\/[^\s"'`;]+/);
+    if (!found) {
+        throw new Error(
+            'The Mongo env value must contain a connection string that starts with mongodb:// or ' +
+            `mongodb+srv:// (value length ${text.length}, contains "const": ${/const/i.test(text)}). ` +
+            'Put only the connection string in the Vercel value.'
+        );
+    }
+    if (found[0] !== text) {
+        console.warn('Mongo env value has extra text around the connection string. Using the connection string inside it. Please keep only the connection string in the value.');
+    }
+
+    const url = found[0];
+    const match = url.match(/^(mongodb(?:\+srv)?:\/\/)([^/?]*)(.*)$/);
+    const [, scheme, authority, rest] = match;
+    const at = authority.lastIndexOf('@');
+    if (at === -1) return url;
+
+    const userInfo = authority.slice(0, at);
+    const hosts = authority.slice(at + 1);
+    const colon = userInfo.indexOf(':');
+    if (colon === -1) return url;
+
+    const encode = (part) => (/%[0-9A-Fa-f]{2}/.test(part) ? part : encodeURIComponent(part));
+    return `${scheme}${encode(userInfo.slice(0, colon))}:${encode(userInfo.slice(colon + 1))}@${hosts}${rest}`;
+}
+
+// Accepts  jeebly-app   or   const DB_NAME = "jeebly-app";   and returns  jeebly-app
+export function cleanDbName(raw) {
+    if (!raw) return 'jeebly-app';
+    const name = String(raw).split('=').pop().replace(/['"`;\s]/g, '');
+    if (/^[A-Za-z0-9_-]+$/.test(name)) return name;
+    console.warn('Mongo database name env value is not valid. Using jeebly-app.');
+    return 'jeebly-app';
+}
+
 // Env is read lazily because index.js calls dotenv.config() after its imports run.
 export async function sessionsCollection() {
     if (!clientPromise) {
-        const url = readEnv(URL_ENV_NAMES);
+        const url = MONGO_URI || readEnv(URL_ENV_NAMES);
         if (!url) {
             // Only variable NAMES are printed, never values.
             const names = Object.keys(process.env).filter((k) => /mongo|db|database|url|uri/i.test(k));
@@ -49,9 +107,7 @@ export async function sessionsCollection() {
             );
         }
         const { MongoClient } = await import('mongodb');
-        // new URL() fixes an unencoded "@" inside the password, exactly like the
-        // MongoDBSessionStorage library does for shopify.js
-        clientPromise = new MongoClient(new URL(url).toString())
+        clientPromise = new MongoClient(cleanMongoUrl(url))
             .connect()
             .catch((error) => {
                 clientPromise = undefined; // do not keep a failed connection
@@ -60,7 +116,7 @@ export async function sessionsCollection() {
     }
     const client = await clientPromise;
     return client
-        .db(readEnv(DB_ENV_NAMES) || 'jeebly-app')
+        .db(cleanDbName(DB_NAME || readEnv(DB_ENV_NAMES)))
         .collection(process.env.SESSION_COLLECTION || 'shopify_sessions');
 }
 
