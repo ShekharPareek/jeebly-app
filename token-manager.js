@@ -26,8 +26,8 @@ let clientPromise;
 
 // The first name that has a value is used. Put the names you really use in Vercel at the front.
 // (It must be the SAME variable that shopify.js reads for MongoDBSessionStorage.)
-const URL_ENV_NAMES = 'DB_URI';
-const DB_ENV_NAMES = 'DB_NAME'
+const MONGO_URI = '';   // yahan connection string, single quotes ke andar
+const DB_NAME = 'jeebly-app';     // yahan DB ka naam, jaise 'jeebly-app'
 
 function readEnv(names) {
     for (const name of names) {
