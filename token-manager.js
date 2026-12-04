@@ -27,16 +27,26 @@ let clientPromise;
 // Env is read lazily because index.js calls dotenv.config() after its imports run.
 export async function sessionsCollection() {
     if (!clientPromise) {
-        const mongoUrl = process.env.MONGO_URI;
-        if (!mongoUrl) {
-            throw new Error('MONGODB_URL must be set in the environment or .env file');
+        const url = process.env.MONGODB_URL;
+        if (!url) {
+            const names = Object.keys(process.env).filter((k) => /mongo/i.test(k));
+            throw new Error(
+                `MONGODB_URL is not set. Mongo-related env names found: ${names.join(', ') || 'none'}`
+            );
         }
         const { MongoClient } = await import('mongodb');
-        clientPromise = new MongoClient(mongoUrl).connect();
+        // new URL() fixes an unencoded "@" inside the password, exactly like the
+        // MongoDBSessionStorage library does for shopify.js
+        clientPromise = new MongoClient(new URL(url).toString())
+            .connect()
+            .catch((error) => {
+                clientPromise = undefined; // do not keep a failed connection
+                throw error;
+            });
     }
     const client = await clientPromise;
     return client
-        .db(process.env.DB_NAME || 'jeebly-app')
+        .db(process.env.MONGODB_DB_NAME || 'jeebly-app')
         .collection(process.env.SESSION_COLLECTION || 'shopify_sessions');
 }
 
