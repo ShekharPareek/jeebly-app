@@ -27,7 +27,7 @@ let clientPromise;
 // Env is read lazily because index.js calls dotenv.config() after its imports run.
 export async function sessionsCollection() {
     if (!clientPromise) {
-        const url = process.env.MONGODB_URL;
+        const url = process.env.MONGODB_URI;
         if (!url) {
             const names = Object.keys(process.env).filter((k) => /mongo/i.test(k));
             throw new Error(
@@ -46,7 +46,7 @@ export async function sessionsCollection() {
     }
     const client = await clientPromise;
     return client
-        .db(process.env.MONGODB_DB_NAME || 'jeebly-app')
+        .db(process.env.DB_NAME || 'jeebly-app')
         .collection(process.env.SESSION_COLLECTION || 'shopify_sessions');
 }
 
