@@ -24,14 +24,28 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 let clientPromise;
 
+// The first name that has a value is used. Put the names you really use in Vercel at the front.
+// (It must be the SAME variable that shopify.js reads for MongoDBSessionStorage.)
+const URL_ENV_NAMES = ['MONGODB_URL', 'MONGODB_URI', 'MONGO_URL', 'MONGO_URI', 'DATABASE_URL', 'DB_URL', 'DB_URI'];
+const DB_ENV_NAMES = ['MONGODB_DB_NAME', 'MONGODB_DB', 'MONGO_DB_NAME', 'DB_NAME', 'DATABASE_NAME'];
+
+function readEnv(names) {
+    for (const name of names) {
+        if (process.env[name]) return process.env[name];
+    }
+    return undefined;
+}
+
 // Env is read lazily because index.js calls dotenv.config() after its imports run.
 export async function sessionsCollection() {
     if (!clientPromise) {
-        const url = process.env.MONGODB_URI;
+        const url = readEnv(URL_ENV_NAMES);
         if (!url) {
-            const names = Object.keys(process.env).filter((k) => /mongo/i.test(k));
+            // Only variable NAMES are printed, never values.
+            const names = Object.keys(process.env).filter((k) => /mongo|db|database|url|uri/i.test(k));
             throw new Error(
-                `MONGODB_URL is not set. Mongo-related env names found: ${names.join(', ') || 'none'}`
+                `No Mongo URL found. Checked: ${URL_ENV_NAMES.join(', ')}. ` +
+                `Env names that look related: ${names.join(', ') || 'none'}`
             );
         }
         const { MongoClient } = await import('mongodb');
@@ -46,7 +60,7 @@ export async function sessionsCollection() {
     }
     const client = await clientPromise;
     return client
-        .db(process.env.DB_NAME || 'jeebly-app')
+        .db(readEnv(DB_ENV_NAMES) || 'jeebly-app')
         .collection(process.env.SESSION_COLLECTION || 'shopify_sessions');
 }
 
