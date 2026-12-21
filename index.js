@@ -410,7 +410,7 @@ app.post(
 );
 
 // hear the code...//
-app.use("/api/*", shopify.validateAuthenticatedSession());
+app.use("/api/*splat", shopify.validateAuthenticatedSession());
 
 
 app.get("/api/shop/all", async (_req, res) => {
@@ -526,7 +526,7 @@ app.use(serveStatic(STATIC_PATH, { index: false }));
 
 // ensure install
 
-app.use("/*", shopify.ensureInstalledOnShop(), async (_req, res, _next) => {
+app.use("/{*splat}", shopify.ensureInstalledOnShop(), async (_req, res, _next) => {
   return res
     .status(200)
     .set("Content-Type", "text/html")
