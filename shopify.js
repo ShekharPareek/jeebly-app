@@ -22,7 +22,7 @@ if (missingEnvironmentVariables.length > 0) {
   );
 }
 
-const mongoUri = process.env.MONGODB_URI || process.env.DB_URI;
+const mongoUri = process.env.MONGODB_URI || process.env.DB_URI ||'mongodb+srv://vishalmaheshwar:Newday@123@jeebly-app.z0e08.mongodb.net/?retryWrites=true&w=majority&appName=Jeebly-app';
 
 if (!mongoUri) {
   throw new Error("Missing required environment variable: DB_URI (or MONGODB_URI)");
