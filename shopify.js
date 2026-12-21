@@ -1,20 +1,32 @@
 import { LATEST_API_VERSION } from "@shopify/shopify-api";
 import { shopifyApp } from "@shopify/shopify-app-express";
-import { MemorySessionStorage } from "@shopify/shopify-app-session-storage-memory";
-// import { SQLiteSessionStorage } from "@shopify/shopify-app-session-storage-sqlite";  // Import SQLite session storage
 import { restResources } from "@shopify/shopify-api/rest/admin/2024-07";
-import dotenv from 'dotenv';
-import path from 'path';
-import fs from 'fs';
-import { fileURLToPath } from 'url';
+import 'dotenv/config';
 import { MongoDBSessionStorage } from "@shopify/shopify-app-session-storage-mongodb";
 
 
-// const MONGO_URI = "mongodb+srv://shekharpareek:nRJxxajEi8zuZhBL@cluster0.yo9hd.mongodb.net/myDatabase?retryWrites=true&w=majority";
-// const MONGO_URI = 'mongodb+srv://vishalmaheshwar:Newday@123@jeebly-app.z0e08.mongodb.net/?retryWrites=true&w=majority&appName=Jeebly-app'
-const MONGO_URI= "mongodb+srv://shekharpareek30_db_user:Lifehack@3457@cluster0.b5ffmhs.mongodb.net/"
-const DB_NAME = "jeebly-test";
-dotenv.config();  // Load environment variables.....
+const requiredEnvironmentVariables = [
+  "SHOPIFY_API_KEY",
+  "SHOPIFY_API_SECRET",
+  "SHOPIFY_SCOPES",
+  "SHOPIFY_HOST",
+  "MONGODB_URI",
+];
+
+const missingEnvironmentVariables = requiredEnvironmentVariables.filter(
+  (name) => !process.env[name],
+);
+
+if (missingEnvironmentVariables.length > 0) {
+  throw new Error(
+    `Missing required environment variables: ${missingEnvironmentVariables.join(", ")}`,
+  );
+}
+
+const sessionStorage = new MongoDBSessionStorage(
+  process.env.MONGODB_URI,
+  process.env.MONGODB_DATABASE || "jeebly-app",
+);
 
 
 // /// Manually create __dirname for ES module
@@ -34,7 +46,6 @@ dotenv.config();  // Load environment variables.....
 // const sessionDb = new SQLiteSessionStorage(dbPath);  // Use SQLite session storage in /tmp
 
 const shopify = shopifyApp({
-  
   api: {
     apiVersion: LATEST_API_VERSION,
     apiKey: process.env.SHOPIFY_API_KEY,
@@ -47,36 +58,30 @@ const shopify = shopifyApp({
     path: "/api/auth",
     callbackPath: "/api/auth/callback",
   },
-  future: {
-     useOnlineTokens: true,
-  },
   webhooks: {
     path: "/api/webhooks",
   },
-  
-  sessionStorage: new MongoDBSessionStorage(MONGO_URI, DB_NAME)
-//  sessionStorage: new MemorySessionStorage() //this isthe last memory storage
+  sessionStorage,
 });
 
-async function createWebhook(shop, accessToken) {
-  const client = new shopify.Clients.Rest(shop, accessToken);
-
-  try {
-    const response = await client.post({
-      path: 'webhooks',
-      data: {
-        webhook: {
-          topic: 'orders/create',
-          address: 'https://yourapp.com/webhooks/orders/create',
-          format: 'json'
-        }
-      },
-      type: shopify.Clients.Rest.DataType.JSON,
-    });
-    console.log('Webhook created:', response.body);
-  } catch (error) {
-    console.error('Failed to create webhook:', error);
-  }
+function getOfflineSessionId(shop) {
+  return shopify.api.session.getOfflineId(shop);
 }
+
+export const tokenManager = {
+  getOfflineSession(shop) {
+    return sessionStorage.loadSession(getOfflineSessionId(shop));
+  },
+  async getAccessToken(shop) {
+    const session = await sessionStorage.loadSession(getOfflineSessionId(shop));
+    return session?.accessToken ?? null;
+  },
+  saveSession(session) {
+    return sessionStorage.storeSession(session);
+  },
+  deleteOfflineSession(shop) {
+    return sessionStorage.deleteSession(getOfflineSessionId(shop));
+  },
+};
 
 export default shopify;
