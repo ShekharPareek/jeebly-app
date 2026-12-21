@@ -20,6 +20,7 @@
     "compression": "^1.7.4",
     "cross-env": "^7.0.3",
     "dotenv": "^16.4.5",
+    "node-fetch": "^3.3.2",
     "serve-static": "^1.15.0",
     "styled-components": "^6.1.13"
   },
