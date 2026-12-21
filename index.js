@@ -604,6 +604,13 @@ const STATIC_PATH =
 
 const app = express();
 
+app.use((req, res, next) => {
+    res.on('finish', () => {
+        console.log(`${req.method} ${req.path} -> ${res.statusCode}`);
+    });
+    next();
+});
+
 // Middleware to capture raw body for HMAC verification..
 app.use(express.json({
     verify: (req, res, buf) => {
@@ -1275,6 +1282,13 @@ app.use("/*", shopify.ensureInstalledOnShop(), async (_req, res, _next) => {
         .status(200)
         .set("Content-Type", "text/html")
         .send(readFileSync(join(STATIC_PATH, "index.html")));
+});
+
+
+app.use((err, req, res, next) => {
+    console.error(`ERROR on ${req.method} ${req.path}:`, err.message, err.stack);
+    if (res.headersSent) return next(err);
+    res.status(500).json({ success: false, message: err.message });
 });
 
 app.listen(PORT, () => {
