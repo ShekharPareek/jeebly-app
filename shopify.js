@@ -48,7 +48,7 @@ const shopify = shopifyApp({
     callbackPath: "/api/auth/callback",
   },
   future: {
-    expiringOfflineAccessTokens: true,
+     useOnlineTokens: true,
   },
   webhooks: {
     path: "/api/webhooks",

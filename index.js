@@ -586,7 +586,7 @@ import { join } from "path";
 import { readFileSync } from "fs";
 import fetch from 'node-fetch';
 import dotenv from 'dotenv';
-import { getFreshOfflineSession, refreshSessionMiddleware } from "./token-manager.js";
+import { getFreshOfflineSession, refreshSessionMiddleware } from "./tokenManager.js";
 dotenv.config();
 
 // NOTE: this file is for the TEST app (it calls demo.jeebly.com).
