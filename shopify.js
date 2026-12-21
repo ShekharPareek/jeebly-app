@@ -10,7 +10,6 @@ const requiredEnvironmentVariables = [
   "SHOPIFY_API_SECRET",
   "SHOPIFY_SCOPES",
   "SHOPIFY_HOST",
-  "MONGODB_URI",
 ];
 
 const missingEnvironmentVariables = requiredEnvironmentVariables.filter(
@@ -23,9 +22,15 @@ if (missingEnvironmentVariables.length > 0) {
   );
 }
 
+const mongoUri = process.env.MONGODB_URI || process.env.DB_URI;
+
+if (!mongoUri) {
+  throw new Error("Missing required environment variable: DB_URI (or MONGODB_URI)");
+}
+
 const sessionStorage = new MongoDBSessionStorage(
-  process.env.MONGODB_URI,
-  process.env.MONGODB_DATABASE || "jeebly-app",
+  mongoUri,
+  process.env.MONGODB_DATABASE || process.env.DB_NAME || "jeebly-app",
 );
 
 
