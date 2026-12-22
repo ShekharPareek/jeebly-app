@@ -2,7 +2,7 @@
 import crypto from 'crypto';
 import express from "express";
 import serveStatic from "serve-static";
-import shopify from "./shopify.js";
+import shopify, { tokenManager } from "./shopify.js";
 import PrivacyWebhookHandlers from "./privacy.js";
 import { join } from "path";
 import { readFileSync } from "fs";
@@ -411,6 +411,29 @@ app.post(
 
 // hear the code...//
 app.use("/api/*splat", shopify.validateAuthenticatedSession());
+app.use("/api/*splat", async (_req, res, next) => {
+  const session = res.locals.shopify.session;
+  if (!session || session.isOnline || session.refreshToken) {
+    return next();
+  }
+
+  try {
+    await tokenManager.migrateOfflineToken(session.shop);
+    const validSession = await tokenManager.getOfflineSession(session.shop);
+    if (!validSession) {
+      throw new Error(`No valid offline Shopify session found for ${session.shop}`);
+    }
+
+    res.locals.shopify.session = validSession;
+    return next();
+  } catch (error) {
+    console.error(`Failed to migrate the offline Shopify session for ${session.shop}:`, error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to migrate Shopify offline token",
+    });
+  }
+});
 
 
 app.get("/api/shop/all", async (_req, res) => {
