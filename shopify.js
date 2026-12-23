@@ -1,6 +1,5 @@
 import {
   ApiVersion,
-  HttpResponseError,
   RequestedTokenType,
 } from "@shopify/shopify-api";
 import { shopifyApp } from "@shopify/shopify-app-express";
@@ -118,13 +117,23 @@ export const tokenManager = {
         }));
     } catch (error) {
       const invalidSubjectToken =
-        error instanceof HttpResponseError &&
-        error.response.code === 400 &&
-        error.response.body?.error === "invalid_subject_token";
+        error?.response?.code === 400 &&
+        error?.response?.body?.error === "invalid_subject_token";
 
-      if (!invalidSubjectToken || !sessionToken) {
+      if (!invalidSubjectToken) {
         throw error;
       }
+
+      if (!sessionToken) {
+        throw new Error(
+          `Shopify rejected the stored offline token for ${shopDomain}, and the request has no Shopify session token to obtain a replacement`,
+          { cause: error },
+        );
+      }
+
+      console.warn(
+        `Stored offline token rejected for ${shopDomain}; requesting an expiring token from the authenticated Shopify session`,
+      );
 
       ({ session: migratedSession } = await shopify.api.auth.tokenExchange({
         shop: shopDomain,
