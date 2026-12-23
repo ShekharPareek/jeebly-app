@@ -411,14 +411,15 @@ app.post(
 
 // hear the code...//
 app.use("/api/*splat", shopify.validateAuthenticatedSession());
-app.use("/api/*splat", async (_req, res, next) => {
+app.use("/api/*splat", async (req, res, next) => {
   const session = res.locals.shopify.session;
   if (!session || session.isOnline || session.refreshToken) {
     return next();
   }
 
   try {
-    await tokenManager.migrateOfflineToken(session.shop);
+    const sessionToken = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+    await tokenManager.migrateOfflineToken(session.shop, sessionToken);
     const validSession = await tokenManager.getOfflineSession(session.shop);
     if (!validSession) {
       throw new Error(`No valid offline Shopify session found for ${session.shop}`);

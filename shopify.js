@@ -1,4 +1,8 @@
-import { ApiVersion } from "@shopify/shopify-api";
+import {
+  ApiVersion,
+  HttpResponseError,
+  RequestedTokenType,
+} from "@shopify/shopify-api";
 import { shopifyApp } from "@shopify/shopify-app-express";
 import { restResources } from "@shopify/shopify-api/rest/admin/2026-07";
 import 'dotenv/config';
@@ -90,7 +94,7 @@ export const tokenManager = {
   deleteOfflineSession(shop) {
     return sessionStorage.deleteSession(getOfflineSessionId(shop));
   },
-  async migrateOfflineToken(shop) {
+  async migrateOfflineToken(shop, sessionToken) {
     const shopDomain = String(shop).trim().toLowerCase();
     if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shopDomain)) {
       throw new Error("Provide the shop's myshopify.com domain");
@@ -105,11 +109,30 @@ export const tokenManager = {
       return { shop: shopDomain, migrated: false, reason: "already-expiring" };
     }
 
-    const { session: migratedSession } =
-      await shopify.api.auth.migrateToExpiringToken({
+    let migratedSession;
+    try {
+      ({ session: migratedSession } =
+        await shopify.api.auth.migrateToExpiringToken({
+          shop: shopDomain,
+          nonExpiringOfflineAccessToken: session.accessToken,
+        }));
+    } catch (error) {
+      const invalidSubjectToken =
+        error instanceof HttpResponseError &&
+        error.response.code === 400 &&
+        error.response.body?.error === "invalid_subject_token";
+
+      if (!invalidSubjectToken || !sessionToken) {
+        throw error;
+      }
+
+      ({ session: migratedSession } = await shopify.api.auth.tokenExchange({
         shop: shopDomain,
-        nonExpiringOfflineAccessToken: session.accessToken,
-      });
+        sessionToken,
+        requestedTokenType: RequestedTokenType.OfflineAccessToken,
+        expiring: true,
+      }));
+    }
 
     const saved = await sessionStorage.storeSession(migratedSession);
     if (!saved) {
