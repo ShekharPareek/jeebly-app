@@ -105,50 +105,22 @@ export const tokenManager = {
       return { shop: shopDomain, migrated: false, reason: "already-expiring" };
     }
 
-    const response = await fetch(`https://${shopDomain}/admin/oauth/access_token`, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
-        client_id: process.env.SHOPIFY_API_KEY,
-        client_secret: process.env.SHOPIFY_API_SECRET,
-        subject_token: session.accessToken,
-        subject_token_type: "urn:shopify:params:oauth:token-type:offline-access-token",
-        requested_token_type: "urn:shopify:params:oauth:token-type:offline-access-token",
-        expiring: "1",
-      }),
-    });
+    const { session: migratedSession } =
+      await shopify.api.auth.migrateToExpiringToken({
+        shop: shopDomain,
+        nonExpiringOfflineAccessToken: session.accessToken,
+      });
 
-    const tokenData = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      throw new Error(
-        `Shopify token migration failed (${response.status}): ${tokenData.error || "request rejected"}`,
-      );
-    }
-
-    if (
-      !tokenData.access_token ||
-      !tokenData.refresh_token ||
-      !tokenData.expires_in ||
-      !tokenData.refresh_token_expires_in
-    ) {
-      throw new Error("Shopify returned an incomplete expiring-token response");
-    }
-
-    const now = Date.now();
-    session.accessToken = tokenData.access_token;
-    session.expires = new Date(now + tokenData.expires_in * 1000);
-    session.refreshToken = tokenData.refresh_token;
-    session.refreshTokenExpires = new Date(
-      now + tokenData.refresh_token_expires_in * 1000,
-    );
-
-    const saved = await sessionStorage.storeSession(session);
+    const saved = await sessionStorage.storeSession(migratedSession);
     if (!saved) {
       throw new Error("Could not save the migrated Shopify session to MongoDB");
     }
 
-    return { shop: shopDomain, migrated: true, expiresAt: session.expires.toISOString() };
+    return {
+      shop: shopDomain,
+      migrated: true,
+      expiresAt: migratedSession.expires?.toISOString(),
+    };
   },
 };
 
